@@ -78,10 +78,14 @@ public static class ReceiverChecks {
             ReceiverStep02Checks.Run();
             KnowledgeChecks.Run();
             Lr1ConsultationChecks.Run();
+            DiagnosticChatChecks.Run();
             EvidenceAndVirtualChecks.Run(json);
             ConsultationPresentationChecks.Run();
             KnowledgeEditorChecks.Run();
             LiveAssessmentChecks.Run(json);
+            StandChatSnapshotChecks.Run(json);
+            DiagnosticChatTextChecks.Run();
+            DiagnosticChatUptimeChecks.Run();
             SelectiveChecks.Run();
             GuidedCheckChecks.Run();
             OnlineKnowledgeChecks.Run(json);

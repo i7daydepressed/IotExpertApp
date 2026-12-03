@@ -1,11 +1,15 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using IotExpertApp.Services.Live;
 using IotExpertApp.ViewModels;
 
 namespace IotExpertApp.Views;
@@ -15,16 +19,26 @@ public sealed class VirtualStandView : UserControl {
     public VirtualStandView() {
         StackPanel body = new StackPanel { Spacing = 12, Margin = new Thickness(0, 8, 0, 12) };
         body.Children.Add(new TextBlock { Text = "Виртуальный стенд", FontSize = 22, FontWeight = FontWeight.SemiBold });
-        body.Children.Add(new TextBlock { Text = "Ручной сценарий по выбранному профилю. Значения не являются измерениями; команды плате не отправляются.", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = "Задавайте наблюдения вручную. Виртуальный сценарий работает без подключения платы.", TextWrapping = TextWrapping.Wrap });
         body.Children.Add(Text(nameof(VirtualStandViewModel.ProfileSummary)));
+        WrapPanel profileActions = new WrapPanel();
+        profileActions.Children.Add(CommandButton("Штатный профиль ESP32", nameof(VirtualStandViewModel.LoadBundledProfileCommand)));
+        Button openProfile = new Button { Content = "Открыть файл профиля…", Margin = new Thickness(0, 0, 8, 8) };
+        Bind(openProfile, IsEnabledProperty, nameof(VirtualStandViewModel.CanLoadProfile));
+        openProfile.Click += OpenProfileFile;
+        profileActions.Children.Add(openProfile);
+        Button useStandProfile = CommandButton("Использовать профиль стенда", nameof(VirtualStandViewModel.UseStandProfileCommand));
+        Bind(useStandProfile, IsVisibleProperty, nameof(VirtualStandViewModel.HasOfferedProfile));
+        profileActions.Children.Add(useStandProfile);
+        body.Children.Add(profileActions);
+        TextBlock profileNotice = Text(nameof(VirtualStandViewModel.ProfileNotice));
+        Bind(profileNotice, IsVisibleProperty, nameof(VirtualStandViewModel.HasOfferedProfile));
+        body.Children.Add(profileNotice);
         WrapPanel actions = new WrapPanel();
-        actions.Children.Add(CommandButton("Загрузить профиль / начать заново", "LoadProfileCommand"));
-        actions.Children.Add(CommandButton("Объяснить результат", "ExplainCommand"));
-        actions.Children.Add(CommandButton("Общий опрос (дополнительно)", "OpenConsultationCommand")); body.Children.Add(actions);
-        TextBox path = new TextBox { PlaceholderText = "Путь к профилю" };
-        Bind(path, TextBox.TextProperty, "Live.ProfilePath", BindingMode.TwoWay);
-        body.Children.Add(new Expander { Header = "Выбор профиля", Content = path });
-        body.Children.Add(Text(nameof(VirtualStandViewModel.ProfileNotice)));
+        actions.Children.Add(CommandButton("Начать сценарий заново", nameof(VirtualStandViewModel.RestartScenarioCommand)));
+        actions.Children.Add(CommandButton("Объяснить результат", nameof(VirtualStandViewModel.ExplainCommand)));
+        actions.Children.Add(CommandButton("Общий опрос (дополнительно)", nameof(VirtualStandViewModel.OpenConsultationCommand)));
+        body.Children.Add(actions);
         body.Children.Add(Text(nameof(VirtualStandViewModel.Outcome), true));
         body.Children.Add(Text(nameof(VirtualStandViewModel.Message)));
         body.Children.Add(Text(nameof(VirtualStandViewModel.Missing), true));
@@ -46,6 +60,39 @@ public sealed class VirtualStandView : UserControl {
             if (attached is not null) attached.FocusRequested += Focus;
         };
     }
+    private async void OpenProfileFile(object? sender, Avalonia.Interactivity.RoutedEventArgs args) {
+        if (DataContext is not VirtualStandViewModel model || !model.CanLoadProfile) return;
+        IStorageProvider? provider = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (provider?.CanOpen != true) {
+            model.Message = "Диалог выбора файла недоступен.";
+            return;
+        }
+
+        try {
+            using IStorageFolder? folder = await provider.TryGetFolderFromPathAsync(
+                Path.GetDirectoryName(DeviceProfileService.BundledPath)!);
+            IReadOnlyList<IStorageFile> files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions {
+                Title = "Открыть файл профиля стенда",
+                AllowMultiple = false,
+                SuggestedStartLocation = folder,
+                FileTypeFilter = new[] { new FilePickerFileType("JSON") { Patterns = new[] { "*.json" } } }
+            });
+            if (files.Count == 0) return;
+            using IStorageFile file = files[0];
+            string? path = file.TryGetLocalPath();
+            if (path is null) {
+                model.Message = "Выберите профиль в локальной папке вместе с файлами его правил.";
+                return;
+            }
+            if (model.LoadProfileFromFileCommand.CanExecute(path))
+                await model.LoadProfileFromFileCommand.ExecuteAsync(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException or NotSupportedException) {
+            model.Message = "Не удалось открыть профиль: " + exception.Message;
+        }
+    }
+
     private Control Module(VirtualModuleViewModel module) {
         StackPanel fields = new StackPanel { Spacing = 6 };
         fields.Children.Add(new TextBlock { Text = module.Title, FontSize = 17, FontWeight = FontWeight.SemiBold });

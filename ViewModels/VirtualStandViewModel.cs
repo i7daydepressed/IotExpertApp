@@ -17,7 +17,6 @@ using IotExpertApp.Services.Live;
 namespace IotExpertApp.ViewModels;
 
 public partial class VirtualStandViewModel : ViewModelBase {
-    public LiveMonitorViewModel Live { get; }
     public DeviceProfile? Profile { get; private set; }
     public ProfileEvaluation? Result { get; private set; }
     private ImmutableDictionary<string, InputFact> overrides = ImmutableDictionary<string, InputFact>.Empty;
@@ -32,37 +31,97 @@ public partial class VirtualStandViewModel : ViewModelBase {
     [ObservableProperty] private string missing = "";
     [ObservableProperty] private string missingTarget = "";
     [ObservableProperty] private string profileNotice = "";
-    [ObservableProperty] private bool isLoading;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadProfile))]
+    [NotifyCanExecuteChangedFor(nameof(LoadBundledProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadProfileFromFileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestartScenarioCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UseStandProfileCommand))]
+    private bool isLoading;
+    public bool CanLoadProfile => !IsLoading;
+    public bool HasOfferedProfile => offered is not null && (Profile is null || !SameProfile(offered, Profile));
     [ObservableProperty][NotifyPropertyChangedFor(nameof(IsStandOpen))] private bool isConsultationOpen;
     public bool IsStandOpen => !IsConsultationOpen;
     [ObservableProperty] private ResultExplanationViewModel? diagnosticExplanation;
     [ObservableProperty] private ResultExplanationViewModel? evidenceExplanation;
     [ObservableProperty] private ResultExplanationViewModel? strategyExplanation;
     public event Action<string>? FocusRequested;
-    public VirtualStandViewModel(LiveMonitorViewModel live) {
-        Live = live;
+    public VirtualStandViewModel() {
         foreach (string id in CheckProtocol.Sources) Modules.Add(new VirtualModuleViewModel(id, Recalculate));
     }
+
     public void OfferProfile(DeviceProfile? profile) {
         if (profile is null || ReferenceEquals(offered, profile)) return;
         offered = profile;
-        if (Profile is null) UseProfile(profile);
-        else if (!ReferenceEquals(Profile, profile)) ProfileNotice = "Загружен другой комплект; виртуальный сценарий сохранен до явного выбора нового профиля";
+        if (Profile is null && !IsLoading) UseProfile(profile);
+        else RefreshProfileOffer();
     }
+
     public void UseProfile(DeviceProfile profile) {
-        Profile = profile; overrides = ImmutableDictionary<string, InputFact>.Empty; ProfileNotice = "";
-        ProfileSummary = profile.Title + " · " + profile.Version + "\nРучной сценарий; значения профиля не являются измерениями";
+        Profile = profile;
+        overrides = ImmutableDictionary<string, InputFact>.Empty;
+        ProfileSummary = "Профиль: " + profile.Title + " · " + profile.Version;
         Conditions.Clear();
         foreach (string id in profile.StrategyKnowledge.QuestionOrder) Conditions.Add(new VirtualFactViewModel(profile.StrategyKnowledge.Facts[id], SetOverride, ResetOverride));
         foreach (VirtualModuleViewModel module in Modules) module.Reset();
         Recalculate();
+        RestartScenarioCommand.NotifyCanExecuteChanged();
+        RefreshProfileOffer();
     }
-    [RelayCommand]
-    private async Task LoadProfileAsync() {
-        if (IsLoading || Live.IsLoading) return; IsLoading = true;
-        try { await Live.ReloadCommand.ExecuteAsync(null); if (Live.Profile is null || Live.LoadMessage.StartsWith("Профиль не заменен:", StringComparison.Ordinal)) Message = Live.LoadMessage; else { offered = Live.Profile; UseProfile(Live.Profile); } }
-        finally { IsLoading = false; }
+
+    private void RefreshProfileOffer() {
+        ProfileNotice = HasOfferedProfile ? "Во вкладке «Стенд» выбран другой профиль." : "";
+        OnPropertyChanged(nameof(HasOfferedProfile));
+        UseStandProfileCommand.NotifyCanExecuteChanged();
     }
+
+    private static bool SameProfile(DeviceProfile first, DeviceProfile second) =>
+        first.Path == second.Path && first.Sha256 == second.Sha256
+        && first.DiagnosticKnowledge.Sha256 == second.DiagnosticKnowledge.Sha256
+        && first.StrategyKnowledge.Sha256 == second.StrategyKnowledge.Sha256
+        && first.ModuleKnowledge?.Sha256 == second.ModuleKnowledge?.Sha256
+        && first.EvidencePolicy?.Knowledge.Sha256 == second.EvidencePolicy?.Knowledge.Sha256;
+
+    private bool CanRestartScenario() => Profile is not null && !IsLoading;
+    private bool CanUseStandProfile() => HasOfferedProfile && !IsLoading;
+    private bool CanLoadProfileFromFile(string? path) => !IsLoading && !string.IsNullOrWhiteSpace(path);
+
+    [RelayCommand(CanExecute = nameof(CanRestartScenario))]
+    private void RestartScenario() {
+        if (Profile is DeviceProfile profile && !IsLoading) UseProfile(profile);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseStandProfile))]
+    private void UseStandProfile() {
+        if (offered is DeviceProfile profile && CanUseStandProfile()) UseProfile(profile);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanLoadProfile))]
+    private Task LoadBundledProfileAsync() => LoadProfileAsync(DeviceProfileService.BundledPath);
+
+    [RelayCommand(CanExecute = nameof(CanLoadProfileFromFile))]
+    private Task LoadProfileFromFileAsync(string? path) => CanLoadProfileFromFile(path) ? LoadProfileAsync(path!) : Task.CompletedTask;
+
+    private async Task LoadProfileAsync(string path) {
+        if (IsLoading) return;
+        IsLoading = true;
+        try {
+            DeviceProfile profile = await Task.Run(() => new DeviceProfileService().Load(path));
+            if (Profile is DeviceProfile current && SameProfile(current, profile)) {
+                Message = "Этот профиль уже используется. Сценарий сохранён.";
+                return;
+            }
+            UseProfile(profile);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or JsonException or ArgumentException or InvalidOperationException or NotSupportedException) {
+            Message = "Профиль не загружен: " + exception.Message;
+        }
+        finally {
+            IsLoading = false;
+        }
+    }
+
     public void SetOverride(string id, KnowledgeValue? value) {
         if (Profile is null) return;
         overrides = overrides.SetItem(id, new InputFact(id, value, "manual override:" + id + "; задано вручную; at=" + DateTimeOffset.UtcNow.ToString("O"))); Recalculate();

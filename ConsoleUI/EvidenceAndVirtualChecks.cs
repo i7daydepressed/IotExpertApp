@@ -94,7 +94,7 @@ public static class EvidenceAndVirtualChecks {
         Check(Goal(monitor.Latest!) == "A2", "повторное включение не теряет ответы");
         monitor.Update(state with { ContextId = 42 }, history); Check(Goal(monitor.Latest!) == "A1", "новое подключение исключает историю при том же snapshot");
 
-        VirtualStandViewModel stand = new VirtualStandViewModel(monitor); stand.UseProfile(profile);
+        VirtualStandViewModel stand = new VirtualStandViewModel(); stand.UseProfile(profile);
         Check(stand.Modules.Count == 9 && stand.Conditions.Select(c => c.Definition.Id).ToHashSet().SetEquals(Enumerable.Range(1, 11).Select(i => "V" + i)), "девять модулей и все V1..V11");
         Check(stand.Modules.All(m => m.Observation == "unknown") && stand.Conditions.Single(c => c.Definition.Id == "V5").OriginText == "Из профиля", "старт неизвестен, defaults подписаны");
         foreach (VirtualModuleViewModel module in stand.Modules) module.SelectedObservation = module.ObservationOptions.Single(c => c.Canonical == "ok");
@@ -120,11 +120,35 @@ public static class EvidenceAndVirtualChecks {
         v11.ChooseCommand.Execute(v11.Choices.Single(c => c.Canonical == "не задан")); Check(stand.Result!.Strategy.Inputs["V11"].Value?.Canonical == "не задан", "V11 не задан — значение enum");
         v11.UnknownCommand.Execute(null); Check(stand.Result!.Strategy.Inputs["V11"].Value is null, "неизвестность V11 — null"); v11.ResetCommand.Execute(null);
         long revision = stand.Revision; ProfileEvaluation virtualPinned = stand.Result!;
-        stand.OfferProfile(profile); monitor.Update(state); stand.OfferProfile(profile with { Version = "new offered" }); stand.OpenConsultationCommand.Execute(null); stand.CloseConsultationCommand.Execute(null);
+        stand.OfferProfile(profile); monitor.Update(state); stand.OfferProfile(profile with { Version = "new offered", Sha256 = "synthetic-offer" }); stand.OpenConsultationCommand.Execute(null); stand.CloseConsultationCommand.Execute(null);
         Check(ReferenceEquals(virtualPinned, stand.Result) && stand.Revision == revision && oled.SelectedHuman!.Canonical == "yes", "live/предложение профиля/навигация не заменяют ручной сценарий");
+        DeviceProfile liveProfile = monitor.Profile!;
+        string livePath = monitor.ProfilePath;
+        stand.LoadProfileFromFileCommand.ExecuteAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "profile.json")).GetAwaiter().GetResult();
+        Check(ReferenceEquals(virtualPinned, stand.Result) && stand.Message.StartsWith("Профиль не загружен:", StringComparison.Ordinal),
+            "ошибка загрузки файла сохраняет виртуальный сценарий");
+        stand.UseStandProfileCommand.Execute(null);
+        Check(stand.Profile?.Version == "new offered" && !stand.HasOfferedProfile, "предложенный профиль применяется только явным выбором");
+        stand.LoadBundledProfileCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(stand.Profile?.Path == DeviceProfileService.BundledPath && stand.Modules.All(module => module.Observation == "unknown"),
+            "штатный профиль загружается в виртуальный стенд");
+        Check(ReferenceEquals(liveProfile, monitor.Profile) && livePath == monitor.ProfilePath, "выбор виртуального профиля не меняет реальный стенд");
+        VirtualModuleViewModel firstModule = stand.Modules.First();
+        firstModule.SelectedObservation = firstModule.ObservationOptions.Single(choice => choice.Canonical == "ok");
+        DeviceProfile selected = stand.Profile!;
+        stand.LoadBundledProfileCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        Check(ReferenceEquals(selected, stand.Profile) && firstModule.Observation == "ok",
+            "выбор того же профиля сохраняет ввод");
+        stand.RestartScenarioCommand.Execute(null);
+        Check(ReferenceEquals(selected, stand.Profile) && stand.Modules.All(module => module.Observation == "unknown"),
+            "начать заново очищает сценарий с тем же профилем");
         int opened = 0;
         TelemetryReceiverService receiver = new TelemetryReceiverService(new ObservationStore(), (_, _) => { opened++; throw new InvalidOperationException("UART запрещен в этой fake-проверке"); });
-        monitor.IncludeCheckAnswers = !monitor.IncludeCheckAnswers; stand.ExplainCommand.Execute(null); v4.UnknownCommand.Execute(null); v4.ResetCommand.Execute(null);
+        monitor.IncludeCheckAnswers = !monitor.IncludeCheckAnswers;
+        stand.ExplainCommand.Execute(null);
+        VirtualFactViewModel currentV4 = stand.Conditions.Single(c => c.Definition.Id == "V4");
+        currentV4.UnknownCommand.Execute(null);
+        currentV4.ResetCommand.Execute(null);
         Check(opened == 0 && receiver.GetChecks().History.Length == 0 && receiver.GetChecks().PendingId is null, "действия VM не открывают транспорт и не создают команды");
         receiver.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
@@ -137,8 +161,14 @@ public static class EvidenceAndVirtualChecks {
             string invalid = Path.Combine(temporary.FullName, "invalid.json"); File.WriteAllText(invalid, json.ToJsonString());
             DeviceProfile old = monitor.Profile!; monitor.ProfilePath = invalid; monitor.ReloadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
             Check(ReferenceEquals(old, monitor.Profile) && monitor.LoadMessage.StartsWith("Профиль не заменен:", StringComparison.Ordinal), "невалидная политика не публикует половину комплекта");
-            json.Remove("evidence_policy"); File.WriteAllText(invalid, json.ToJsonString()); DeviceProfile legacy = new DeviceProfileService().Load(invalid);
+            json.Remove("evidence_policy");
+            string externalPath = Path.Combine(temporary.FullName, "external-profile.json");
+            File.WriteAllText(externalPath, json.ToJsonString());
+            DeviceProfile legacy = new DeviceProfileService().Load(externalPath);
             Check(legacy.EvidencePolicy is null && Goal(live.Assess(legacy, state, TimeSpan.Zero, true, history)) == "A1", "старый профиль без расширения сохраняет прежний расчет");
+            stand.LoadProfileFromFileCommand.ExecuteAsync(externalPath).GetAwaiter().GetResult();
+            Check(stand.Profile?.Path == externalPath && ReferenceEquals(old, monitor.Profile) && monitor.ProfilePath == invalid,
+                "совместимый внешний профиль применяется только к виртуальному стенду");
         }
         finally { temporary.Delete(true); }
         Console.WriteLine("13А: fake OBS/ответы/контекст/Revision, общие правила live и virtual, V1..V11/override/focus, закрепление и старый профиль проверены; физический стенд не проверялся");

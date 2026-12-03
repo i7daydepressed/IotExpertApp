@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Avalonia.Threading;
 using IotExpertApp.Models.Telemetry;
+using IotExpertApp.Services.Chat;
 using IotExpertApp.Services.Telemetry;
 
 namespace IotExpertApp.ViewModels;
@@ -23,6 +24,7 @@ public partial class MainViewModel : ViewModelBase {
 
     public ConsultationViewModel Consultation { get; } = new ConsultationViewModel();
     public KnowledgeEditorViewModel KnowledgeEditor { get; }
+    public DiagnosticChatViewModel DiagnosticChat { get; }
     public LiveMonitorViewModel Live { get; } = new LiveMonitorViewModel();
     public VirtualStandViewModel VirtualStand { get; }
     public ModuleChecksViewModel Modules { get; }
@@ -47,7 +49,8 @@ public partial class MainViewModel : ViewModelBase {
 
     public MainViewModel(TelemetryReceiverService receiver) {
         this.receiver = receiver;
-        VirtualStand = new VirtualStandViewModel(Live);
+        DiagnosticChat = new DiagnosticChatViewModel(new GigaChatClient(), ReadChatStand);
+        VirtualStand = new VirtualStandViewModel();
         ProfileKnowledge = new ProfileKnowledgeViewModel(Live);
         Modules = new ModuleChecksViewModel(receiver, () => Live.Profile);
         KnowledgeEditor = new KnowledgeEditorViewModel(path => Consultation.KnowledgePath = path);
@@ -106,6 +109,13 @@ public partial class MainViewModel : ViewModelBase {
         Message = shownReceiverMessage;
     }
 
+    private StandChatSnapshot ReadChatStand() {
+        (ReceiverState state, ImmutableArray<GuidedCheckResult> checks) = receiver.GetAssessmentState();
+        Live.Update(state, checks);
+        TimeSpan age = state.Snapshot is null ? TimeSpan.Zero : Stopwatch.GetElapsedTime(state.Snapshot.ReceivedTick);
+        return StandChatSnapshot.Capture(state, Live.Latest, checks, age, Live.Profile, Live.IsLoading);
+    }
+
     private void Refresh() {
         (ReceiverState state, ImmutableArray<GuidedCheckResult> checks) = receiver.GetAssessmentState();
         Live.Update(state, checks);
@@ -156,6 +166,7 @@ public partial class MainViewModel : ViewModelBase {
 
     public async Task ShutdownAsync() {
         timer.Stop();
+        DiagnosticChat.SendCommand.Cancel();
         await receiver.DisposeAsync();
     }
 }

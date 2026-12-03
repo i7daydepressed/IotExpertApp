@@ -52,7 +52,7 @@ public partial class LiveMonitorViewModel : ViewModelBase {
     public LiveAssessment? Frozen { get; private set; }
     public bool CanFreeze => Latest is not null;
     public bool CanReload => !IsLoading;
-    [ObservableProperty] private string profilePath = Path.Combine(AppContext.BaseDirectory, "DeviceProfiles", "esp32-observability.json");
+    [ObservableProperty] private string profilePath = DeviceProfileService.BundledPath;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(CanReload))][NotifyCanExecuteChangedFor(nameof(ReloadCommand))]
     private bool isLoading;
     [ObservableProperty] private string title = "Экспертная оценка еще не начата";

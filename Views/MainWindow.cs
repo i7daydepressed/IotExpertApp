@@ -2,8 +2,12 @@ using System;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Platform;
 using IotExpertApp.ViewModels;
@@ -28,14 +32,75 @@ public class MainWindow : Window {
         BindProperty(consultation, DataContextProperty, nameof(MainViewModel.Consultation));
         KnowledgeEditorView editor = new KnowledgeEditorView();
         BindProperty(editor, DataContextProperty, nameof(MainViewModel.KnowledgeEditor));
-        return new TabControl {
-            Margin = new Thickness(16),
-            ItemsSource = new TabItem[] {
-                new TabItem { Header = "Стенд", Content = CreateMonitorPanel() },
-                new TabItem { Header = "Виртуальный стенд", Content = CreateVirtualWorkspace(consultation) },
-                new TabItem { Header = "База знаний", Content = CreateKnowledgeWorkspace(editor) }
-            }
+        DiagnosticChatView chat = new DiagnosticChatView();
+        BindProperty(chat, DataContextProperty, nameof(MainViewModel.DiagnosticChat));
+        return CreateWorkspace(
+            ("Стенд", CreateMonitorPanel()),
+            ("Виртуальный стенд", CreateVirtualWorkspace(consultation)),
+            ("База знаний", CreateKnowledgeWorkspace(editor)),
+            ("Чат", chat));
+    }
+
+    private static Control CreateWorkspace(params (string Title, Control Page)[] sections) {
+        ContentControl pageHost = new ContentControl {
+            Margin = new Thickness(16, 12, 16, 16),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch
         };
+        WrapPanel navigation = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        ToggleButton[] buttons = new ToggleButton[sections.Length];
+
+        // Страницы создаются один раз, при переходе меняется содержимое общей области.
+        void SelectPage(int index) {
+            Control page = sections[index].Page;
+            if (!ReferenceEquals(pageHost.Content, page)) pageHost.Content = page;
+            for (int i = 0; i < buttons.Length; i++) buttons[i].IsChecked = i == index;
+        }
+
+        for (int i = 0; i < sections.Length; i++) {
+            int index = i;
+            ToggleButton button = new ToggleButton {
+                Content = sections[index].Title,
+                MinHeight = 34,
+                Padding = new Thickness(14, 6),
+                CornerRadius = new CornerRadius(6)
+            };
+            button.Click += (_, _) => SelectPage(index);
+            buttons[index] = button;
+            navigation.Children.Add(button);
+        }
+
+        navigation.KeyDown += (_, args) => {
+            if (args.KeyModifiers != KeyModifiers.None) return;
+            int focused = Array.FindIndex(buttons, button => button.IsFocused);
+            if (focused < 0) return;
+            int next = args.Key switch {
+                Key.Left => (focused + buttons.Length - 1) % buttons.Length,
+                Key.Right => (focused + 1) % buttons.Length,
+                Key.Home => 0,
+                Key.End => buttons.Length - 1,
+                _ => -1
+            };
+            if (next < 0) return;
+            SelectPage(next);
+            buttons[next].Focus();
+            args.Handled = true;
+        };
+
+        Border header = new Border {
+            Padding = new Thickness(16, 10),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = navigation
+        };
+        header.Bind(Border.BackgroundProperty, new DynamicResourceExtension("SystemControlBackgroundAltHighBrush"));
+        header.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("SystemControlForegroundBaseLowBrush"));
+
+        Grid layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        layout.Children.Add(header);
+        Grid.SetRow(pageHost, 1);
+        layout.Children.Add(pageHost);
+        SelectPage(0);
+        return layout;
     }
 
     private static Control CreateVirtualWorkspace(ConsultationView consultation) {

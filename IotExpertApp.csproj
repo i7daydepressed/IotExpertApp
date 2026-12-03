@@ -9,6 +9,8 @@
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
+    <EmbeddedResource Include="Services/Chat/Certificates/RussianTrustedRootCA.cer" LogicalName="IotExpertApp.GigaChat.RussianTrustedRootCA" />
+    <RuntimeHostConfigurationOption Include="System.Net.Security.UseNetworkFramework" Value="true" />
   </ItemGroup>
 
   <ItemGroup>
