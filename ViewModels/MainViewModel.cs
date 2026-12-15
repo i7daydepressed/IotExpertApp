@@ -30,6 +30,7 @@ public partial class MainViewModel : ViewModelBase {
     public ModuleChecksViewModel Modules { get; }
     public OnlineDataViewModel Online { get; } = new OnlineDataViewModel();
     public ProfileKnowledgeViewModel ProfileKnowledge { get; }
+    public CourseworkViewModel Coursework { get; } = new CourseworkViewModel();
 
     public ObservableCollection<string> Ports { get; } = new ObservableCollection<string>();
     public ObservableCollection<ObservationRow> Observations { get; } = new ObservableCollection<ObservationRow>();
@@ -124,7 +125,7 @@ public partial class MainViewModel : ViewModelBase {
         TimeSpan packetAge = state.Snapshot is null ? TimeSpan.Zero : Stopwatch.GetElapsedTime(state.Snapshot.ReceivedTick);
         Online.Update(state, Live.Profile, packetAge);
         ProfileKnowledge.Synchronize(Live.Profile, Live.IsLoading, Live.ProfileLoadStatus, Live.LoadMessage);
-        Status = state.Status + (state.IsSerial ? " | " + state.Origin : state.Origin.Length == 0 ? "" : " | Запись");
+        Status = state.Status + (state.IsSerial ? " | " + state.Origin : state.Running || state.Completed ? " | Запись" : "");
         StandIdentity = state.Snapshot is null ? "Стенд еще не подключен" : state.Snapshot.Packet.DeviceId + " · " + state.Snapshot.Packet.FirmwareVersion;
         Playback = state.Playback;
         Capture = state.Capture;

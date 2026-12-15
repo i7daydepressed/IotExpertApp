@@ -16,7 +16,7 @@ namespace IotExpertApp.Views;
 
 public class MainWindow : Window {
     public MainWindow() {
-        Title = "IotExpertApp — состояние стенда";
+        Title = "Диагностика ESP32";
         Width = 1280;
         Height = 800;
         MinWidth = 620;
@@ -34,11 +34,14 @@ public class MainWindow : Window {
         BindProperty(editor, DataContextProperty, nameof(MainViewModel.KnowledgeEditor));
         DiagnosticChatView chat = new DiagnosticChatView();
         BindProperty(chat, DataContextProperty, nameof(MainViewModel.DiagnosticChat));
+        CourseworkView coursework = new CourseworkView();
+        BindProperty(coursework, DataContextProperty, nameof(MainViewModel.Coursework));
         return CreateWorkspace(
             ("Стенд", CreateMonitorPanel()),
             ("Виртуальный стенд", CreateVirtualWorkspace(consultation)),
             ("База знаний", CreateKnowledgeWorkspace(editor)),
-            ("Чат", chat));
+            ("Чат", chat),
+            ("Экспертная диагностика", coursework));
     }
 
     private static Control CreateWorkspace(params (string Title, Control Page)[] sections) {
@@ -53,6 +56,8 @@ public class MainWindow : Window {
         // Страницы создаются один раз, при переходе меняется содержимое общей области.
         void SelectPage(int index) {
             Control page = sections[index].Page;
+            if (TopLevel.GetTopLevel(pageHost) is Window window)
+                window.Title = page is CourseworkView ? "Диагностика ESP32" : $"IotExpertApp — {sections[index].Title}";
             if (!ReferenceEquals(pageHost.Content, page)) pageHost.Content = page;
             for (int i = 0; i < buttons.Length; i++) buttons[i].IsChecked = i == index;
         }
@@ -65,6 +70,10 @@ public class MainWindow : Window {
                 Padding = new Thickness(14, 6),
                 CornerRadius = new CornerRadius(6)
             };
+            if (sections[index].Page is CourseworkView) {
+                button.Name = "CourseworkNavigation";
+                Avalonia.Automation.AutomationProperties.SetAutomationId(button, "CourseworkNavigation");
+            }
             button.Click += (_, _) => SelectPage(index);
             buttons[index] = button;
             navigation.Children.Add(button);
@@ -99,7 +108,8 @@ public class MainWindow : Window {
         layout.Children.Add(header);
         Grid.SetRow(pageHost, 1);
         layout.Children.Add(pageHost);
-        SelectPage(0);
+        // В курсовой сборке сразу открываем консультацию без подключения к стенду.
+        SelectPage(Array.FindIndex(sections, section => section.Page is CourseworkView));
         return layout;
     }
 

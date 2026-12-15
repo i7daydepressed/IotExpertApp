@@ -63,8 +63,16 @@ public static class DiagnosticChatChecks {
         string path = Path.Combine(temporary.FullName, ".env");
         try {
             Check(GigaChatClient.ReadAuthorizationKey(path, null) is null, "отсутствующий .env");
+            string userFile = Path.Combine(temporary.FullName, "settings.env");
+            File.WriteAllText(userFile, "GIGACHAT_AUTH_KEY=user");
+            Check(GigaChatClient.ReadConfiguredKey(path, userFile, null) == "user", "запуск вне проекта");
+            Check(GigaChatClient.ReadConfiguredKey(path, null, null) is null, "нет пользовательского файла");
             File.WriteAllText(path, "GIGACHAT_AUTH_KEY=");
             Check(GigaChatClient.ReadAuthorizationKey(path, null) is null, "пустой ключ из .env");
+            Check(GigaChatClient.ReadConfiguredKey(path, userFile, null) is null, "пустой локальный .env имеет приоритет");
+            File.WriteAllText(path, "GIGACHAT_AUTH_KEY=project");
+            Check(GigaChatClient.ReadConfiguredKey(path, userFile, null) == "project", "локальный файл имеет приоритет");
+            Check(GigaChatClient.ReadConfiguredKey(path, userFile, "process") == "process", "переменная имеет приоритет");
             File.WriteAllLines(path, new[] { "# пример", "GIGACHAT_AUTH_KEY_OTHER=ignored", "GIGACHAT_AUTH_KEY = 'Zml4dHVyZQ=='" });
             Check(GigaChatClient.ReadAuthorizationKey(path, null) == "Zml4dHVyZQ==", "ключ из .env с Base64 padding");
             Check(GigaChatClient.ReadAuthorizationKey(path, "cHJvY2Vzcw==") == "cHJvY2Vzcw==", "приоритет окружения процесса");

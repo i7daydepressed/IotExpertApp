@@ -27,8 +27,12 @@ public sealed class GigaChatClient {
     private const string OAuthUrl = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
     private const string ChatUrl = "https://api.giga.chat/v1/chat/completions";
     private const string ChatModel = "GigaChat-3-Ultra";
-    private static readonly Lazy<string?> ConfiguredKey = new Lazy<string?>(() => ReadAuthorizationKey(
-        Path.Combine(Environment.CurrentDirectory, ".env"), Environment.GetEnvironmentVariable(KeyVariable)));
+    private static readonly Lazy<string?> ConfiguredKey = new Lazy<string?>(() => {
+        string settings = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return ReadConfiguredKey(Path.Combine(Environment.CurrentDirectory, ".env"),
+            string.IsNullOrEmpty(settings) ? null : Path.Combine(settings, "IotExpertApp", ".env"),
+            Environment.GetEnvironmentVariable(KeyVariable));
+    });
     private static readonly Lazy<X509Certificate2?> GigaChatRoot = new Lazy<X509Certificate2?>(LoadRootCertificate);
     private static readonly HttpClient SharedHttp = new HttpClient(new HttpClientHandler {
         AllowAutoRedirect = false,
@@ -50,6 +54,13 @@ public sealed class GigaChatClient {
     }
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(readAuthorizationKey());
+
+    // При запуске из Finder рабочая папка может отличаться от каталога проекта.
+    // Явно созданный пустой .env отключает подстановку пользовательского ключа.
+    internal static string? ReadConfiguredKey(string projectFile, string? userFile, string? processKey) {
+        string path = File.Exists(projectFile) || userFile is null ? projectFile : userFile;
+        return ReadAuthorizationKey(path, processKey);
+    }
 
     internal static string? ReadAuthorizationKey(string dotenvPath, string? processKey) {
         if (!string.IsNullOrWhiteSpace(processKey)) return processKey.Trim();

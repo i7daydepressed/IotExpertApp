@@ -16,6 +16,8 @@ sealed class Program {
             return 0;
         }
         if (args.Length > 0 && args[0] == "--self-test") return ReceiverChecks.Run();
+        if (args.Length > 0 && args[0] is ("--coursework" or "--coursework-case" or "--coursework-test"))
+            return CourseworkConsole.Run(args);
         if (args.Length > 0 && args[0] == "--infer") return KnowledgeConsole.Run(args);
         if (args.Length > 0 && args[0] == "--consult") return ConsultationConsole.Run(args);
         if (args.Length > 0 && args[0] == "--console")

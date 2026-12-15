@@ -1,0 +1,693 @@
+{
+  "description": "Учебные факты для проверки дерева курсовой. Не измерения и не команды ESP32.",
+  "cases": [
+    {
+      "id": "CW-01",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "transport"
+        },
+        {
+          "slot": "transport_target",
+          "value": "port"
+        },
+        {
+          "slot": "port",
+          "value": "absent"
+        }
+      ],
+      "expected": "CW-01",
+      "expectedKind": "recommendation",
+      "expectedAction": "Сверить список устройств ОС до и после подключения и использовать заведомо исправный кабель с передачей данных. Возобновить оценку после появления порта."
+    },
+    {
+      "id": "CW-02",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "transport"
+        },
+        {
+          "slot": "transport_target",
+          "value": "port"
+        },
+        {
+          "slot": "port",
+          "value": "busy"
+        }
+      ],
+      "expected": "CW-02",
+      "expectedKind": "recommendation",
+      "expectedAction": "Закрыть подтвержденный сеанс монитора или другого приложения, удерживающего именно этот порт, затем повторить открытие."
+    },
+    {
+      "id": "CW-03",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "transport"
+        },
+        {
+          "slot": "transport_target",
+          "value": "stream"
+        },
+        {
+          "slot": "stream",
+          "value": "stale"
+        }
+      ],
+      "expected": "CW-03",
+      "expectedKind": "recommendation",
+      "expectedAction": "Пометить прежнюю оценку как историческую. Проверить поступление новых строк в выбранном порту и дождаться валидного кадра."
+    },
+    {
+      "id": "CW-04",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "transport"
+        },
+        {
+          "slot": "transport_target",
+          "value": "stream"
+        },
+        {
+          "slot": "stream",
+          "value": "schema"
+        }
+      ],
+      "expected": "CW-04",
+      "expectedKind": "recommendation",
+      "expectedAction": "Если с последнего корректного кадра прошло более 10 с, считать прежнюю оценку только исторической. Сохранить одну отклонённую строку без чувствительных данных и сверить её поля и версию схемы с форматом прошивки."
+    },
+    {
+      "id": "CW-05",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "transport"
+        },
+        {
+          "slot": "transport_target",
+          "value": "stream"
+        },
+        {
+          "slot": "stream",
+          "value": "gap"
+        }
+      ],
+      "expected": "CW-05",
+      "expectedKind": "recommendation",
+      "expectedAction": "Зафиксировать диапазон пропущенных номеров и исходные соседние кадры. Использовать непрерывный интервал для расчетов, зависящих от последовательности."
+    },
+    {
+      "id": "CW-06",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "climate"
+        },
+        {
+          "slot": "climate",
+          "value": "first"
+        }
+      ],
+      "expected": "CW-06",
+      "expectedKind": "recommendation",
+      "expectedAction": "Отложить решение по температуре и влажности. Сверить назначение линии DHT11 и подключение с конфигурацией этого стенда."
+    },
+    {
+      "id": "CW-07",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "climate"
+        },
+        {
+          "slot": "climate",
+          "value": "isolated"
+        }
+      ],
+      "expected": "CW-07",
+      "expectedKind": "recommendation",
+      "expectedAction": "Сохранить последнее успешное измерение в истории с указанием времени. Для текущей оценки дождаться следующего чтения."
+    },
+    {
+      "id": "CW-08",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "climate"
+        },
+        {
+          "slot": "climate",
+          "value": "repeated"
+        }
+      ],
+      "expected": "CW-08",
+      "expectedKind": "recommendation",
+      "expectedAction": "Приостановить решения, зависящие от DHT11. Передать специалисту число ошибок подряд и доступные записи попыток с указанием времени. Сверить частоту опроса с документацией датчика."
+    },
+    {
+      "id": "CW-09",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "climate"
+        },
+        {
+          "slot": "climate",
+          "value": "comparison"
+        }
+      ],
+      "expected": "CW-09",
+      "expectedKind": "recommendation",
+      "expectedAction": "Повторить сравнение с опорным прибором в одинаковых условиях и проверить место установки датчика. Для ответственного решения использовать подтвержденное измерение."
+    },
+    {
+      "id": "CW-10",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "pir"
+        },
+        {
+          "slot": "pir",
+          "value": "power_unverified"
+        }
+      ],
+      "expected": "CW-10",
+      "expectedKind": "recommendation",
+      "expectedAction": "Зафиксировать ограничение профиля и поручить специалисту проверить питание и конфигурацию PIR перед использованием этого входа."
+    },
+    {
+      "id": "CW-11",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "observation"
+        },
+        {
+          "slot": "observation_target",
+          "value": "runtime"
+        },
+        {
+          "slot": "runtime",
+          "value": "reboot"
+        }
+      ],
+      "expected": "CW-11",
+      "expectedKind": "recommendation",
+      "expectedAction": "Разделить записи до и после смены boot_id. Если новый кадр содержит причину сброса, сохранить её. Заново собрать сведения о текущем запуске."
+    },
+    {
+      "id": "CW-12",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "display"
+        },
+        {
+          "slot": "display",
+          "value": "transfer_error"
+        }
+      ],
+      "expected": "CW-12",
+      "expectedKind": "recommendation",
+      "expectedAction": "Передать зарегистрированную ошибку специалисту и сверить адрес контроллера и соединения I²C с документацией конкретного стенда."
+    },
+    {
+      "id": "CW-13",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "display"
+        },
+        {
+          "slot": "display",
+          "value": "invisible"
+        }
+      ],
+      "expected": "CW-13",
+      "expectedKind": "recommendation",
+      "expectedAction": "Проверить видимость дисплея, контраст и соответствие показанного кадра образцу. Отдельно сохранить ответ оператора."
+    },
+    {
+      "id": "CW-14",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "display"
+        },
+        {
+          "slot": "display",
+          "value": "restore_failed"
+        }
+      ],
+      "expected": "CW-14",
+      "expectedKind": "recommendation",
+      "expectedAction": "Приостановить повторение теста дисплея до проверки возврата к обычному экрану и зафиксировать итог восстановления режима."
+    },
+    {
+      "id": "CW-15",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "card"
+        },
+        {
+          "slot": "card",
+          "value": "startup_only"
+        }
+      ],
+      "expected": "CW-15",
+      "expectedKind": "recommendation",
+      "expectedAction": "Запланировать штатный тест записи и чтения на выделенном служебном файле. До его проведения учитывать подтверждение только как результат запуска."
+    },
+    {
+      "id": "CW-16",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "card"
+        },
+        {
+          "slot": "card",
+          "value": "io_failed"
+        }
+      ],
+      "expected": "CW-16",
+      "expectedKind": "recommendation",
+      "expectedAction": "Вести журнал диагностики на компьютере. Передать специалисту результат файлового теста и доступные сведения об ошибке."
+    },
+    {
+      "id": "CW-17",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "card"
+        },
+        {
+          "slot": "card",
+          "value": "cleanup_failed"
+        }
+      ],
+      "expected": "CW-17",
+      "expectedKind": "recommendation",
+      "expectedAction": "До проверки очистки приостановить повторные тесты записи. Передать ответственному за носитель результат очистки и индекс тестового файла, если он указан. Полный путь сообщить только после его проверки."
+    },
+    {
+      "id": "CW-18",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "card"
+        },
+        {
+          "slot": "card",
+          "value": "passed"
+        }
+      ],
+      "expected": "CW-18",
+      "expectedKind": "recommendation",
+      "expectedAction": "Внести проверенные операции и время в журнал. Использовать результат для оценки текущего тестового сценария записи и чтения."
+    },
+    {
+      "id": "CW-19",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "actuator"
+        },
+        {
+          "slot": "actuator",
+          "value": "no_click"
+        }
+      ],
+      "expected": "CW-19",
+      "expectedKind": "recommendation",
+      "expectedAction": "Исключить спорный канал из действий, зависящих от реле. Передать специалисту расхождение программного свидетельства и ответа оператора."
+    },
+    {
+      "id": "CW-20",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "actuator"
+        },
+        {
+          "slot": "actuator",
+          "value": "restore_failed"
+        }
+      ],
+      "expected": "CW-20",
+      "expectedKind": "recommendation",
+      "expectedAction": "Остановить дальнейшие тестовые импульсы и передать ответственному специалисту сведения для проверки безопасного состояния установки."
+    },
+    {
+      "id": "CW-21",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "actuator"
+        },
+        {
+          "slot": "actuator",
+          "value": "click"
+        }
+      ],
+      "expected": "CW-21",
+      "expectedKind": "recommendation",
+      "expectedAction": "Перед использованием канала с нагрузкой предусмотреть отдельную проверку контактов в безопасной установке ответственным специалистом."
+    },
+    {
+      "id": "CW-22",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "light"
+        },
+        {
+          "slot": "light",
+          "value": "no_transition"
+        }
+      ],
+      "expected": "CW-22",
+      "expectedKind": "recommendation",
+      "expectedAction": "Сверить положение датчика, освещённость до и после изменения и чувствительность модуля. Записать условия повторной проверки."
+    },
+    {
+      "id": "CW-23",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "verified"
+        },
+        {
+          "slot": "domain",
+          "value": "check"
+        },
+        {
+          "slot": "check_target",
+          "value": "ir"
+        },
+        {
+          "slot": "ir",
+          "value": "no_transition"
+        }
+      ],
+      "expected": "CW-23",
+      "expectedKind": "recommendation",
+      "expectedAction": "Проверить положение цели и расстояние до ИК-модуля. Повторить наблюдение в заданном интервале с учётом условий работы модуля."
+    },
+    {
+      "id": "OUT-02",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "insufficient"
+        }
+      ],
+      "expected": "OUT-02",
+      "expectedKind": "clarification",
+      "expectedAction": "Уточните источник и недостающий результат наблюдения или проверки."
+    },
+    {
+      "id": "OUT-03",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "esp32"
+        },
+        {
+          "slot": "quality",
+          "value": "conflicting"
+        }
+      ],
+      "expected": "OUT-03",
+      "expectedKind": "conflict",
+      "expectedAction": "Сопоставьте происхождение и время противоречивых сведений об одном факте, затем повторите оценку."
+    },
+    {
+      "id": "OUT-01",
+      "answers": [
+        {
+          "slot": "profile",
+          "value": "unsupported"
+        }
+      ],
+      "expected": "OUT-01",
+      "expectedKind": "refusal",
+      "expectedAction": "Выберите профиль, соответствующий устройству. Текущие правила описывают учебный стенд ESP32."
+    }
+  ]
+}
