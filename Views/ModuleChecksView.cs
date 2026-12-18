@@ -14,7 +14,7 @@ using IotExpertApp.ViewModels;
 namespace IotExpertApp.Views;
 
 public sealed class ModuleChecksView : UserControl {
-    public ModuleChecksView() {
+    public ModuleChecksView(Control? shortcut = null) {
         StackPanel panel = new StackPanel { Spacing = 12 };
         TextBlock summary = Text(nameof(ModuleChecksViewModel.Summary)); summary.FontWeight = FontWeight.SemiBold; panel.Children.Add(summary);
         WrapPanel preference = new WrapPanel();
@@ -32,7 +32,7 @@ public sealed class ModuleChecksView : UserControl {
             ItemTemplate = new FuncDataTemplate<ModuleCardViewModel>((card, _) => Tile(card))
         };
         Bind(cards, ItemsControl.ItemsSourceProperty, nameof(ModuleChecksViewModel.Cards));
-        Border selected = ActiveCheck();
+        Border selected = ActiveCheck(shortcut);
         ModuleCheckLayout composition = new ModuleCheckLayout(); composition.Children.Add(cards); composition.Children.Add(selected); panel.Children.Add(composition);
         ModuleChecksViewModel? attached = null;
         void FocusSelection() => Dispatcher.UIThread.Post(() => selected.BringIntoView());
@@ -82,7 +82,7 @@ public sealed class ModuleChecksView : UserControl {
         tile.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SystemControlBackgroundAltHighBrush"));
         return tile;
     }
-    private static Border ActiveCheck() {
+    private static Border ActiveCheck(Control? shortcut) {
         StackPanel p = new StackPanel { Spacing = 8 };
         TextBlock title = Text(nameof(ModuleChecksViewModel.SelectedTitle)); title.FontSize = 18; title.FontWeight = FontWeight.SemiBold; p.Children.Add(title);
         p.Children.Add(Text(nameof(ModuleChecksViewModel.PhaseText))); p.Children.Add(Text(nameof(ModuleChecksViewModel.Instruction)));
@@ -103,6 +103,7 @@ public sealed class ModuleChecksView : UserControl {
         }
         p.Children.Add(answers); p.Children.Add(Text(nameof(ModuleChecksViewModel.HumanText)));
         TextBlock verdict = Text(nameof(ModuleChecksViewModel.Verdict)); verdict.FontWeight = FontWeight.SemiBold; p.Children.Add(verdict);
+        if (shortcut is not null) p.Children.Add(shortcut);
         p.Children.Add(Button("Почему такой результат?", nameof(ModuleChecksViewModel.ExplainCheckCommand)));
         StackPanel proof = new StackPanel { Spacing = 8 };
         proof.Children.Add(Text(nameof(ModuleChecksViewModel.ModuleExplanationHistory)));

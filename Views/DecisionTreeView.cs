@@ -85,12 +85,10 @@ internal sealed class DecisionTreeView : UserControl {
         }
     }
 
-    internal Control Conditions(string id) {
-        var conditions = new StackPanel { Spacing = 6 };
-        foreach (var (node, answer) in Ancestors(id).Reverse())
-            conditions.Children.Add(Row(Icon("check", ui.Focus, 14), ui.Text(answer.Label), "Auto,*"));
-        return conditions;
-    }
+    // В просмотре берём условия именно синей ветви, даже если в сеансе выбран другой лист.
+    internal CourseworkStep[] PreviewSteps(string id) => Ancestors(id).Reverse().Select(item =>
+        new CourseworkStep(item.Node.Id, item.Node.Frame, item.Node.Question,
+            item.Answer.Value, item.Answer.Label)).ToArray();
 
     private void RenderContent(bool center = false) {
         if (model?.Tree is not { } tree || width < 1) return;
@@ -111,13 +109,17 @@ internal sealed class DecisionTreeView : UserControl {
                 RenderContent(true);
             }));
         }
-        if (model.HasRoute) actions.Children.Add(ui.ActionButton("CourseworkAnswers",
-            details ? "К дереву" : $"Ответы ({model.Route.Length})",
+        if (preview is null && model.HasRoute) actions.Children.Add(ui.ActionButton("CourseworkAnswers",
+            details ? "К дереву" : (model.IsStand ? "Факты" : "Ответы") + $" ({model.Route.Length})",
             () => { details = !details; RenderContent(true); }));
         var heading = Row(Icon("tree", ui.Accent, 20),
-            ui.Text(details ? "Мои ответы" : "Дерево решений", 18, true), "Auto,*");
-        var guide = details ? "Выберите ответ, чтобы вернуться к вопросу. Следующие ответы будут сброшены."
-            : preview is not null ? $"Просмотр {preview}. Ваши ответы сохранены."
+            ui.Text(details ? (model.IsStand ? "Факты проверки" : "Мои ответы") : "Дерево решений", 18, true), "Auto,*");
+        var guide = details && model.IsStand ? "Поля фреймов заполнены по данным проверки. Для изменения условий откройте ручной опрос."
+            : details ? "Выберите ответ, чтобы вернуться к вопросу. Следующие ответы будут сброшены."
+            : preview is not null ? $"Просмотр {preview}. Синим показаны условия выбранного правила."
+            : model.IsStand && model.Selection is { } selection ? selection.Run.RuleId is { } rule
+                ? $"Зелёным показан путь к {rule}. Выберите другой лист для сравнения."
+                : "Для этого результата нет отдельного правила. Выделены только известные шаги."
             : "Число рядом с объектом показывает, сколько в нём правил. Нажмите, чтобы их раскрыть.";
         toolbar.Content = new Border {
             Child = Stack(7, Row(heading, actions), ui.Text(guide, 13, false, ui.Muted)),
@@ -130,7 +132,8 @@ internal sealed class DecisionTreeView : UserControl {
             foreach (var (answer, index) in model.Route.Select((row, i) => (row, i))) {
                 var info = Stack(5, ui.Text(answer.Number + ". " + answer.Question, 14, false, ui.Muted),
                     ui.Text(answer.Answer, 15, true), ui.Text(answer.Fact, 13, false, ui.Muted));
-                list.Children.Add(ui.Button("CourseworkRevise:" + index,
+                if (model.IsStand) list.Children.Add(ui.Box(info, 12));
+                else list.Children.Add(ui.Button("CourseworkRevise:" + index,
                     Row(info, Icon("back", ui.Accent)), () => Revise?.Invoke(index), "Изменить ответ"));
             }
             scroll.Content = list;
@@ -308,7 +311,7 @@ internal sealed class DecisionTreeView : UserControl {
     }
 
     // Короткие подписи только для схемы. Полные условия, вывод и связи берутся из базы.
-    private static string ShortName(string id, string fallback) => id switch {
+    internal static string ShortName(string id, string fallback) => id switch {
         "transport_target" => "Связь", "observation_target" => "Наблюдения", "check_target" => "Проверки",
         "port" => "Порт", "stream" => "Поток данных", "runtime" => "Запуск ESP32",
         "actuator" => "Реле", "light" => "Световой вход", "ir" => "ИК-вход",

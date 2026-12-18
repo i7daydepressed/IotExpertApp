@@ -55,6 +55,8 @@ internal static class CourseworkChecks {
         CourseworkRun conflict = engine.Run(dht.Append(new CourseworkAnswer("climate", "isolated")));
         Require(conflict.Status == CourseworkStatus.Conflict && conflict.Outcome is null,
             "противоречивые значения одного слота");
+        StandCheckMappingChecks.Run(engine);
+        StandObservationChecks.Run(engine);
         Console.WriteLine($"Итог: {catalog.Count}/{expectedKinds.Count} листьев; проверены частичные маршруты, неизвестность, неверный ввод и конфликт.");
         return 0;
     }

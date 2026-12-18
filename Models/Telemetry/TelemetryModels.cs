@@ -33,4 +33,6 @@ public sealed record ReceiverState(
     public long ContextId { get; init; }
     public long TestEvents { get; init; }
     public long TestErrors { get; init; }
+    public TelemetryPacket? PreviousPacket { get; init; }
+    public bool InvalidAfterLastPacket { get; init; }
 }

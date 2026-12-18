@@ -14,6 +14,8 @@ using IotExpertApp.Models.Live;
 using IotExpertApp.Models.Knowledge;
 using IotExpertApp.Models.Telemetry;
 using IotExpertApp.Services.Checks;
+using IotExpertApp.Services.Coursework;
+using IotExpertApp.ViewModels;
 using IotExpertApp.Services.Telemetry;
 using IotExpertApp.Services.Knowledge;
 using IotExpertApp.Services.Live;
@@ -35,7 +37,7 @@ public static class GuidedCheckChecks {
         KnowledgeBase knowledge = profile.ModuleKnowledge ?? throw new InvalidOperationException("БЗ модулей отсутствует");
         CommandCompatibility compatibility = CommandCompatibility.Load(Path.Combine(AppContext.BaseDirectory,"DeviceProfiles","selective-checks.json"));
         Check(compatibility.Protocol(packet.FirmwareVersion) == 2 && compatibility.Protocol(old.FirmwareVersion) == 1, "точные контракты v1/v2");
-        ReceiverState state = new ReceiverState("прием","synthetic: fake v2",1,0,0,0,0,0,0,"",new ReceivedSnapshot(packet,DateTimeOffset.UtcNow,"synthetic: fake v2"),0,true,false,false,"","") { IsSerial = true };
+        ReceiverState state = new ReceiverState("прием","synthetic: fake v2",1,0,0,0,0,0,0,"",new ReceivedSnapshot(packet,DateTimeOffset.UtcNow,"synthetic: fake v2"),0,true,false,false,"","") { IsSerial = true, ContextId = 1 };
         CheckEvent Event(string name, int seconds = 30) {
             CheckEvent e = name switch {
                 "capabilities" => decoded[0], "dispatch" => decoded[1], "ready" => decoded[2], "status_ready" => decoded[3],
@@ -95,6 +97,7 @@ public static class GuidedCheckChecks {
             Check(pinned.Inference?.Status==InferenceStatus.Success,"итог через общий движок");
             string expected=answer switch {"Да"=>"oled_seen","Нет"=>"oled_not_seen","Неясно"=>"unclear","Не проверял"=>"skipped",_=>"no_answer"};
             Check(LiveAssessmentService.Goal(pinned.Inference!)==expected,"правила OLED: "+expected);
+            VerifyCourseworkPath(profile, state, pinned, answer);
             session.Observe(packet with {Sequence=100}); flow.Tick(state); Check(ReferenceEquals(pinned,flow.Current),"терминальный итог закреплен");
         }
         {
@@ -173,6 +176,44 @@ public static class GuidedCheckChecks {
         GuidedCheckResult pinned=Row(oled,"Да");InferenceResult first=ModuleCheckAssessment.Run(pinned)!;
         Check(pinned.Knowledge!.Version==knowledge.Version && first.KnowledgeBase.Sha256==knowledge.Sha256,"расчет сохраняет исходную БЗ");
     }
+    // Проходим реальную цепочку от координатора проверки до тех же слотов, которые видит оператор.
+    private static void VerifyCourseworkPath(DeviceProfile profile, ReceiverState state, GuidedCheckResult check, string? answer) {
+        var vm = new CourseworkViewModel();
+        vm.Answer("profile", "esp32");
+        void Update(ReceiverState current, GuidedCheckResult result) =>
+            vm.UpdateStand(current, profile, [result], TimeSpan.Zero);
+        Update(state, check);
+        Check(!vm.IsStand && vm.Route.Length == 1, "Опрос не сброшен при получении результата");
+        vm.OpenStand();
+        Check(vm.Selection?.Key.StartsWith("check:", StringComparison.Ordinal) == true, "Выбран последний тест");
+        string? expected = answer switch { "Да" => null, "Нет" => "CW-13", _ => "OUT-02" };
+        Check(vm.Session?.RuleId == expected && vm.Route.Length == (expected is null ? 4 : expected == "CW-13" ? 5 : 2),
+            "Условия проверки OLED переданы в дерево");
+        if (answer == "Нет") {
+            Check(vm.Route[^1].Fact.EndsWith("display = invisible", StringComparison.Ordinal), "Слот OLED");
+            var original = vm.Session;
+            Update(state, check);
+            Check(ReferenceEquals(original, vm.Session), "Тик не сбрасывает показанный маршрут");
+            foreach (var other in new[] { state with { Running = false }, state with { IsSerial = false },
+                state with { ContextId = 2 }, state with { Origin = "другой порт" } }) {
+                Update(other, check);
+                Check(vm.Session?.RuleId != "CW-13", "Чужой сеанс не наследует тест");
+            }
+            Update(state, check with { Boot = "иной запуск" });
+            Check(vm.Session?.RuleId != "CW-13", "Проверка до перезагрузки не учитывается");
+            Update(state, check with { Phase = "finishing" });
+            Check(vm.Feed.ActiveSource == check.Source && vm.LatestCheck is null &&
+                !vm.Feed.Decisions.Any(item => item.ModuleId == check.Source) && vm.Session?.RuleId != "CW-13",
+                "Незавершённая проверка не даёт рекомендации по проверяемому модулю");
+            vm.UpdateStand(state, profile, [check], TimeSpan.FromSeconds(11));
+            Check(vm.Session?.RuleId == "CW-03", "Просроченная телеметрия снимает результат проверки");
+            vm.UpdateStand(state, profile with { DeviceId = "other" }, [check], TimeSpan.Zero);
+            Check(!vm.HasOutcome, "Снимок от другого устройства отклонён");
+        }
+        vm.OpenManual();
+        Check(vm.Session?.Question?.Id == "quality" && vm.Route.Length == 1, "Ручная сессия сохранена");
+    }
+
     private static async Task ReceiverWorkflowAsync(DeviceProfile profile, TelemetryPacket packet, string v1, CheckEvent caps, CheckEvent ready, CheckEvent terminal) {
         long ticks=0;
         using SyntheticSource source=new SyntheticSource(caps,ready,terminal);

@@ -54,6 +54,7 @@ public partial class MainViewModel : ViewModelBase {
         VirtualStand = new VirtualStandViewModel();
         ProfileKnowledge = new ProfileKnowledgeViewModel(Live);
         Modules = new ModuleChecksViewModel(receiver, () => Live.Profile);
+        Modules.SelectionRequested += Coursework.HideCheckShortcut;
         KnowledgeEditor = new KnowledgeEditorViewModel(path => Consultation.KnowledgePath = path);
         timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         timer.Tick += (_, _) => Refresh();
@@ -124,6 +125,7 @@ public partial class MainViewModel : ViewModelBase {
         Modules.Update(state);
         TimeSpan packetAge = state.Snapshot is null ? TimeSpan.Zero : Stopwatch.GetElapsedTime(state.Snapshot.ReceivedTick);
         Online.Update(state, Live.Profile, packetAge);
+        Coursework.UpdateStand(state, Live.IsLoading ? null : Live.Profile, checks, packetAge);
         ProfileKnowledge.Synchronize(Live.Profile, Live.IsLoading, Live.ProfileLoadStatus, Live.LoadMessage);
         Status = state.Status + (state.IsSerial ? " | " + state.Origin : state.Running || state.Completed ? " | Запись" : "");
         StandIdentity = state.Snapshot is null ? "Стенд еще не подключен" : state.Snapshot.Packet.DeviceId + " · " + state.Snapshot.Packet.FirmwareVersion;

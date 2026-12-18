@@ -20,5 +20,15 @@ Thumbs.db
 # локальная документация
 docs/
 
-# локальные ключи приложения
-/.env
+# Локальные настройки и записи с оборудования
+.env
+.env.*
+!.env.example
+.local/
+*.local.json
+*.log
+*.jsonl
+*.pem
+*.pfx
+*.p12
+*.key

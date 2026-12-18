@@ -46,7 +46,7 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
     public CourseworkViewModel() => Refresh();
 
     internal void Revise(int index) {
-        if (index < 0 || index >= Route.Length) return;
+        if (IsStand || index < 0 || index >= Route.Length) return;
         answers.RemoveRange(index, answers.Count - index);
         exampleEdited = exampleId is not null;
         Refresh();
@@ -63,6 +63,8 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
 
             // Сохраняем текущий сеанс, пока новый пример не прошёл проверку.
             CourseworkRun result = example.Evaluate(engine);
+            IsStand = false;
+            Selection = null;
             answers.Clear();
             answers.AddRange(example.Answers);
             exampleId = caseId;
@@ -79,7 +81,7 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
     }
 
     public void Answer(string slot, string? value) {
-        if (run?.Question?.Id != slot) return;
+        if (IsStand || run?.Question?.Id != slot) return;
         // Неизвестный ответ оставляет вопрос открытым. Следующий ответ заменяет его.
         if (answers.Count > 0 && answers[^1].Slot == slot && answers[^1].Value is null) {
             answers.RemoveAt(answers.Count - 1);
@@ -111,6 +113,8 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
 
     [RelayCommand]
     private void Reset() {
+        IsStand = false;
+        Selection = null;
         answers.Clear();
         exampleId = null;
         exampleEdited = false;
@@ -121,7 +125,7 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
         ShowError("");
         try {
             engine ??= CourseworkEngine.LoadDefault();
-            run = exampleResult ?? engine.Run(answers);
+            run = IsStand ? Selection?.Run : exampleResult ?? engine.Run(answers);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
             or InvalidDataException or ArgumentException or InvalidOperationException) {
@@ -129,12 +133,12 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
             ShowError($"Дерево диагностики недоступно. {error.Message}");
         }
 
-        ModeText = exampleId is null ? "Ручной ввод"
+        ModeText = IsStand ? Selection?.Source ?? "Со стенда" : exampleId is null ? "Ручной ввод"
             : exampleEdited ? $"Учебный пример {exampleId}, ответы изменены"
             : $"Учебный пример {exampleId}";
-        CanGoBack = answers.Any(answer => answer.Value is not null);
-        HasQuestion = run?.Question is not null;
-        if (run?.Question is { } question) {
+        CanGoBack = !IsStand && answers.Any(answer => answer.Value is not null);
+        HasQuestion = !IsStand && run?.Question is not null;
+        if (!IsStand && run?.Question is { } question) {
             QuestionText = question.Question;
             QuestionDetail = $"{question.Frame}  /  {question.Id}";
             Choices = question.Options.Select(option => new CourseworkChoice(question.Id, option.Value, option.Label)).ToArray();
@@ -160,7 +164,7 @@ public sealed partial class CourseworkViewModel : ViewModelBase {
 
         HasSource = !string.IsNullOrWhiteSpace(OutcomeSource);
         bool showStatus = run?.Status is CourseworkStatus.Invalid or CourseworkStatus.Conflict
-            || (answers.Count > 0 && answers[^1].Value is null);
+            || (!IsStand && answers.Count > 0 && answers[^1].Value is null);
         StatusText = showStatus ? run?.Message ?? "" : "";
         HasStatus = !string.IsNullOrWhiteSpace(StatusText);
         Route = run?.Steps.Select((step, index) => new CourseworkRouteRow(

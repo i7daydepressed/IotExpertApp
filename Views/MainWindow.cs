@@ -15,8 +15,10 @@ using IotExpertApp.ViewModels;
 namespace IotExpertApp.Views;
 
 public class MainWindow : Window {
+    private static readonly string AppTitle = "Диагностика ESP32 · " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+
     public MainWindow() {
-        Title = "Диагностика ESP32";
+        Title = AppTitle;
         Width = 1280;
         Height = 800;
         MinWidth = 620;
@@ -27,7 +29,8 @@ public class MainWindow : Window {
         Content = CreateLayout();
     }
 
-    private static Control CreateLayout() {
+    private Action<Control>? navigate;
+    private Control CreateLayout() {
         ConsultationView consultation = new ConsultationView();
         BindProperty(consultation, DataContextProperty, nameof(MainViewModel.Consultation));
         KnowledgeEditorView editor = new KnowledgeEditorView();
@@ -36,15 +39,17 @@ public class MainWindow : Window {
         BindProperty(chat, DataContextProperty, nameof(MainViewModel.DiagnosticChat));
         CourseworkView coursework = new CourseworkView();
         BindProperty(coursework, DataContextProperty, nameof(MainViewModel.Coursework));
+        var monitor = CreateMonitorPanel(() => navigate?.Invoke(coursework));
+        coursework.OpenMonitor += () => navigate?.Invoke(monitor);
         return CreateWorkspace(
-            ("Стенд", CreateMonitorPanel()),
+            ("Стенд", monitor),
             ("Виртуальный стенд", CreateVirtualWorkspace(consultation)),
             ("База знаний", CreateKnowledgeWorkspace(editor)),
             ("Чат", chat),
             ("Экспертная диагностика", coursework));
     }
 
-    private static Control CreateWorkspace(params (string Title, Control Page)[] sections) {
+    private Control CreateWorkspace(params (string Title, Control Page)[] sections) {
         ContentControl pageHost = new ContentControl {
             Margin = new Thickness(16, 12, 16, 16),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -57,7 +62,7 @@ public class MainWindow : Window {
         void SelectPage(int index) {
             Control page = sections[index].Page;
             if (TopLevel.GetTopLevel(pageHost) is Window window)
-                window.Title = page is CourseworkView ? "Диагностика ESP32" : $"IotExpertApp — {sections[index].Title}";
+                window.Title = page is CourseworkView ? AppTitle : $"{AppTitle} — {sections[index].Title}";
             if (!ReferenceEquals(pageHost.Content, page)) pageHost.Content = page;
             for (int i = 0; i < buttons.Length; i++) buttons[i].IsChecked = i == index;
         }
@@ -108,7 +113,7 @@ public class MainWindow : Window {
         layout.Children.Add(header);
         Grid.SetRow(pageHost, 1);
         layout.Children.Add(pageHost);
-        // В курсовой сборке сразу открываем консультацию без подключения к стенду.
+        navigate = page => SelectPage(Array.FindIndex(sections, s => s.Page == page));
         SelectPage(Array.FindIndex(sections, section => section.Page is CourseworkView));
         return layout;
     }
@@ -140,7 +145,7 @@ public class MainWindow : Window {
         host.Children.Add(reference); host.Children.Add(editorHost); return host;
     }
 
-    private static ScrollViewer CreateMonitorPanel() {
+    private static ScrollViewer CreateMonitorPanel(Action openDiagnosis) {
         // вся страница прокручивается вместе: верхние поля не отнимают высоту у карточек
         StackPanel panel = new StackPanel { Spacing = 12, Margin = new Thickness(0, 8, 0, 0) };
         StackPanel stand = new StackPanel { Spacing = 12 };
@@ -148,9 +153,14 @@ public class MainWindow : Window {
         stand.Children.Add(CreatePortControls());
         stand.Children.Add(CreateBoundText(nameof(MainViewModel.Status)));
         stand.Children.Add(CreateBoundText(nameof(MainViewModel.StandIdentity)));
+        var summary = new StandRouteView(openDiagnosis);
+        BindProperty(summary, DataContextProperty, nameof(MainViewModel.Coursework));
+        stand.Children.Add(summary);
         LiveMonitorView live = new LiveMonitorView();
         BindProperty(live, DataContextProperty, nameof(MainViewModel.Live)); stand.Children.Add(live);
-        ModuleChecksView modules = new ModuleChecksView();
+        var shortcut = new StandRouteView(openDiagnosis, checkOnly: true);
+        shortcut.Bind(DataContextProperty, new ReflectionBinding("DataContext.Coursework") { Source = stand });
+        ModuleChecksView modules = new ModuleChecksView(shortcut);
         BindProperty(modules, DataContextProperty, nameof(MainViewModel.Modules)); stand.Children.Add(modules);
         Border surface = new Border { Padding = new Thickness(16), CornerRadius = new CornerRadius(10), Child = stand };
         surface.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SystemControlBackgroundChromeMediumLowBrush"));

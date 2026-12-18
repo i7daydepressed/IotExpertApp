@@ -13,6 +13,13 @@ namespace IotExpertApp.Services.Live;
 
 public sealed class DeviceProfileService {
     internal static string BundledPath { get; } = Path.Combine(AppContext.BaseDirectory, "DeviceProfiles", "esp32-observability.json");
+    // Локальная привязка платы используется только на стенде. Примеры и тесты читают общий профиль.
+    internal static string StandPath(string fileName) {
+        string bundled = Path.Combine(AppContext.BaseDirectory, "DeviceProfiles", fileName);
+        string local = Path.ChangeExtension(bundled, ".local.json");
+        return File.Exists(local) ? local : bundled;
+    }
+
     private static readonly string[] Statuses = { "ok", "error", "unavailable", "not_polled", "disabled", "stale", "unknown" };
     private static readonly string[] Outcomes = { "ready", "degraded", "incomplete" };
     private static readonly string[] SourceIds = { "esp32", "oled", "dht11", "light", "ir" };

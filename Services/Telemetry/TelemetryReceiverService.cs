@@ -11,6 +11,7 @@ using IotExpertApp.Services.Checks;
 namespace IotExpertApp.Services.Telemetry;
 
 public sealed class TelemetryReceiverService : IAsyncDisposable {
+    private readonly string compatibilityPath;
     private readonly SelectiveCheckSession checks = new SelectiveCheckSession();
     private readonly GuidedCheckCoordinator guided;
     private readonly Func<string, bool, ITelemetryByteSource> openSource;
@@ -33,9 +34,14 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
     private long lastPacketTick;
     private long contextId;
     private long valid, logs, invalid, rejectedOrder, missing, oversized, tails;
+    private TelemetryPacket? previousPacket;
+    private bool invalidAfterLastPacket;
 
     public TelemetryReceiverService(ObservationStore store, Func<string, bool, ITelemetryByteSource>? sourceFactory = null, Func<TimeSpan>? clock = null) {
         this.store = store;
+        compatibilityPath = sourceFactory is null
+            ? IotExpertApp.Services.Live.DeviceProfileService.StandPath("selective-checks.json")
+            : Path.Combine(AppContext.BaseDirectory, "DeviceProfiles", "selective-checks.json");
         guided = new GuidedCheckCoordinator(checks, clock);
         openSource = sourceFactory ?? ((source, serial) => serial ? new SerialTelemetrySource(source) : new ReplayTelemetrySource(source));
     }
@@ -76,7 +82,10 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
             return new ReceiverState(shown, origin, valid, logs, invalid, rejectedOrder,
                 missing, oversized, tails, lastMessage, store.Current, temporalRejected,
                 running, completed, !serialMode && paused, serialMode ? "живой поток" : description,
-                capture.Description) { IsSerial = serialMode, ContextId = contextId, TestEvents = testEvents, TestErrors = testErrors };
+                capture.Description) {
+                    IsSerial = serialMode, ContextId = contextId, TestEvents = testEvents, TestErrors = testErrors,
+                    PreviousPacket = previousPacket, InvalidAfterLastPacket = invalidAfterLastPacket
+                };
         }
     }
 
@@ -100,6 +109,8 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
             lock (gate) {
                 contextId++;
                 store.Clear();
+                previousPacket = null;
+                invalidAfterLastPacket = false;
                 checks.Begin(serial);
                 testEvents = testErrors = 0;
                 replay.Reset(timed);
@@ -127,7 +138,7 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
         TelemetryLineAssembler assembler = new TelemetryLineAssembler();
         try {
             CommandCompatibility? compatibility = null;
-            try { compatibility = CommandCompatibility.Load(Path.Combine(AppContext.BaseDirectory, "DeviceProfiles", "selective-checks.json")); }
+            try { compatibility = CommandCompatibility.Load(compatibilityPath); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or FormatException or System.Collections.Generic.KeyNotFoundException) {
                 lock (gate) lastMessage = "Команды отключены: " + exception.Message;
             }
@@ -199,7 +210,9 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
             if (frame.Oversized) {
                 lock (gate) {
                     oversized++;
-                    if (frame.TestCandidate) testErrors++; else if (frame.JsonCandidate) invalid++; else logs++;
+                    if (frame.TestCandidate) testErrors++;
+                    else if (frame.JsonCandidate) { invalid++; invalidAfterLastPacket = true; }
+                    else logs++;
                     lastMessage = "строка больше 8192 байт с LF, пропущена";
                 }
                 continue;
@@ -227,7 +240,7 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
                 continue;
             }
             if (!parser.TryParse(frame.Text!, out TelemetryPacket? packet, out string error)) {
-                lock (gate) { invalid++; lastMessage = error; }
+                lock (gate) { invalid++; invalidAfterLastPacket = true; lastMessage = error; }
                 continue;
             }
             lock (gate) {
@@ -245,11 +258,15 @@ public sealed class TelemetryReceiverService : IAsyncDisposable {
                 lock (gate) {
                     // через ToggleReplayPause берем gate: после принятой паузы новый снимок не применяется
                     if (!serial && replay.GetState().Paused) continue;
+                    TelemetryPacket? preceding = store.Current?.Packet;
                     if (!store.TryApply(packet!, origin, out ulong lost, out string message)) {
                         temporalRejected++;
                         lastMessage = message;
                         break;
                     }
+                    // Сравниваем соседние принятые кадры, даже если за один такт GUI их было несколько.
+                    previousPacket = preceding;
+                    invalidAfterLastPacket = false;
                     checks.Observe(packet!);
                     guided.Tick(GetState());
                     valid++;

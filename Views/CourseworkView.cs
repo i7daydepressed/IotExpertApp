@@ -11,7 +11,8 @@ using static IotExpertApp.Views.DiagnosisStyle;
 
 namespace IotExpertApp.Views;
 
-public sealed class CourseworkView : UserControl {
+public sealed partial class CourseworkView : UserControl {
+    internal event Action? OpenMonitor;
     private readonly ScrollViewer consultation = new ScrollViewer {
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
@@ -49,6 +50,7 @@ public sealed class CourseworkView : UserControl {
     }
 
     private void Changed(object? sender, PropertyChangedEventArgs e) {
+        if (e.PropertyName == nameof(CourseworkViewModel.Feed)) UpdateStandChoices();
         if (e.PropertyName == nameof(CourseworkViewModel.Session) ||
             e.PropertyName == nameof(CourseworkViewModel.HasError) && model?.HasError == true) Update();
     }
@@ -65,22 +67,32 @@ public sealed class CourseworkView : UserControl {
         Grid.SetColumn(diagram, compact ? 0 : 1);
         consultation.IsVisible = !compact || !showTree;
         diagram.IsVisible = !compact || showTree;
+        bool automatic = model?.IsStand == true;
+        string guide = model?.IsHistory == true ? "Открыта запись из истории проверок текущего подключения."
+            : model?.IsDemo == true ? "Учебный пример OLED. Плата не используется."
+            : automatic ? "Источник данных — стенд. Ручные ответы сохранены."
+            : "Выберите ответы сами или откройте данные со стенда.";
         var title = Stack(3, ui.Text("Диагностика ESP32", compact ? 21 : 25, true),
-            ui.Text("Ответьте на вопросы о стенде или разберите готовый пример. Подключать плату не нужно.", 14, false, ui.Muted));
+            ui.Text(guide, 14, false, ui.Muted));
+        var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        modes.Children.Add(ui.ActionButton("CourseworkManual", "Вручную", () => model?.OpenManual(), !automatic));
+        modes.Children.Add(ui.ActionButton("CourseworkStand", "Со стенда", () => model?.OpenStand(), automatic));
         if (compact) {
             var swap = ui.ActionButton("CourseworkSwitch", showTree ? "К консультации" : "Дерево решений",
                 () => { showTree = !showTree; LayoutPanes(); });
             swap.VerticalAlignment = VerticalAlignment.Center;
-            heading.Content = Row(title, swap);
-        } else heading.Content = title;
+            heading.Content = Stack(8, title, Row(modes, swap));
+        } else heading.Content = Row(title, modes);
     }
 
     private void ShowSession() {
         if (model is null) return;
         var content = new StackPanel { Spacing = 14 };
         if (model.HasError) content.Children.Add(ui.Text(model.ErrorText, 14, true, ui.Alert));
-        var body = new StackPanel { Spacing = 13 };
-        if (model.Session?.Question is { } q) {
+        var body = new StackPanel { Spacing = 11 };
+        standChoices = null;
+        if (model.IsStand) ShowStand(body);
+        else if (model.Session?.Question is { } q) {
             var step = ui.Text($"Шаг {model.Route.Length + 1}   ·   {Section(q.Id)}", 14, true, ui.Accent);
             body.Children.Add(Named(step, "CourseworkMode"));
             if (model.ModeText != "Ручной ввод") body.Children.Add(ui.Text(model.ModeText, 13, false, ui.Muted));
@@ -102,20 +114,21 @@ public sealed class CourseworkView : UserControl {
         if (model.Session?.Outcome is { } leaf) {
             string origin = model.ModeText == $"Учебный пример {leaf.Id}" ? "Учебный пример" : model.ModeText;
             string kind = CourseworkViewModel.OutcomeKindCaption(leaf.Kind);
-            body.Children.Add(Named(ui.Text(origin + "   ·   " + kind, 14, true, ui.Accent), "CourseworkMode"));
-            body.Children.Add(Named(ui.Text(model.OutcomeTitle, 21, true), "CourseworkOutcome"));
-            body.Children.Add(Explain(leaf));
+            if (!model.IsStand) body.Children.Add(Named(ui.Text(origin + "   ·   " + kind, 14, true, ui.Accent), "CourseworkMode"));
+            body.Children.Add(Named(ui.Text(model.OutcomeTitle, 20, true), "CourseworkOutcome"));
+            body.Children.Add(DecisionViews(model.Session.Steps, leaf, false, model.Selection?.Finding.Message));
         }
         if (model.Session?.Question is null && model.Session?.Outcome is null && model.HasStatus)
             body.Children.Add(ui.Text(model.StatusText, 14, true, ui.Alert));
         var actions = new WrapPanel { ItemSpacing = 7, LineSpacing = 6 };
         if (model.CanGoBack) actions.Children.Add(ui.ActionButton("CourseworkBack", "Назад", () => model?.BackCommand.Execute(null)));
         if (model.HasQuestion) actions.Children.Add(ui.ActionButton("CourseworkUnknown", "Не знаю", () => model?.ChooseUnknownCommand.Execute(null)));
-        if (model.CanGoBack || model.HasStatus || model.HasError || model.ModeText != "Ручной ввод")
+        if (!model.IsStand && (model.CanGoBack || model.HasStatus || model.HasError || model.ModeText != "Ручной ввод"))
             actions.Children.Add(ui.ActionButton("CourseworkReset", "Начать заново", () => model?.ResetCommand.Execute(null)));
-        body.Children.Add(actions);
+        if (actions.Children.Count > 0) body.Children.Add(actions);
         content.Children.Add(ui.Box(body, 19));
-        content.Children.Add(Examples());
+        if (!model.IsStand) content.Children.Add(Examples());
+        else if (!model.Feed.Connected) content.Children.Add(OledDemo());
         consultation.Content = content;
         consultation.Offset = default;
         showTree = false;
@@ -152,11 +165,11 @@ public sealed class CourseworkView : UserControl {
 
     private void ShowPreview(string id) {
         if (model?.Tree is not { } tree || !tree.Leaves.TryGetValue(id, out var leaf)) return;
-        Control preview = Stack(13, Row(ui.Text("Просмотр правила  ·  " + id, 14, true, ui.Focus),
+        standChoices = null;
+        Control preview = Stack(11, Row(ui.Text("Просмотр правила  ·  " + id, 14, true, ui.Focus),
                 ui.ActionButton("CourseworkCancelPreview", "К консультации", () => { diagram.EndPreview(); ShowSession(); })),
-            ui.Text(leaf.Title, 20, true), ui.Text("Условия", 15, true, ui.Accent), diagram.Conditions(id),
-            Explain(leaf),
-            ui.Text("При загрузке примера готовые ответы заменят текущие.", 13, false, ui.Muted),
+            ui.Text(leaf.Title, 20, true), DecisionViews(diagram.PreviewSteps(id), leaf, true),
+            ui.Text("Учебный пример заменит сохранённые ответы ручного опроса.", 13, false, ui.Muted),
             ui.ActionButton("CourseworkApply", "Загрузить пример " + id, () => model?.LoadExample(id), true));
         consultation.Content = ui.Box(preview, 18);
         consultation.Offset = default;
